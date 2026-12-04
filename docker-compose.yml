@@ -1,0 +1,42 @@
+# Local demo stack: PostgreSQL + the app.
+#
+#   ANTHROPIC_API_KEY=sk-ant-... docker compose up --build    # app on http://localhost:8080
+#   docker compose up -d postgres                             # only the database, for `dotnet run`
+#   docker compose down -v                                    # stop and delete the data (re-seeds next start)
+#
+# The password below is a local-only default for this throwaway container. Never reuse it anywhere real.
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders_local_only
+    ports:
+      - "5432:5432"
+    volumes:
+      # Postgres 18+ images keep their data under /var/lib/postgresql/<version>/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders -d orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Development so the sample data is seeded into the empty database on first start.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Orders: Host=postgres;Port=5432;Database=orders;Username=orders;Password=orders_local_only
+      Database__Seed: ${SEED:-IfEmpty}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

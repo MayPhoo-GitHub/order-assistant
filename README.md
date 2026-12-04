@@ -2,6 +2,8 @@
 
 An AI agent for restaurant operations and finance teams. Ask about orders, payments, deliveries and aggregator payouts in plain English. It answers from the real order API, shows every check it made while it works, and finds orders where the money doesn't add up.
 
+![Order Assistant answering a reconciliation question](docs/screenshot.jpg)
+
 > **"Which orders from yesterday don't match their payments?"**
 > ✓ Reconciling yesterday's orders
 >
@@ -14,7 +16,7 @@ An AI agent for restaurant operations and finance teams. Ask about orders, payme
 >
 > <sub>1 tool call · 2.7 s · 932 tokens · under $0.01 (real output from Claude Haiku 5.5)</sub>
 
-Built with **ASP.NET Core 10 (C#)**, **React + TypeScript**, and **Claude** through the official Anthropic C# SDK.
+Built with **ASP.NET Core 10 (C#)**, **PostgreSQL** (EF Core), **React + TypeScript**, and **Claude** through the official Anthropic C# SDK.
 
 ## What it shows
 
@@ -24,6 +26,7 @@ Built with **ASP.NET Core 10 (C#)**, **React + TypeScript**, and **Claude** thro
 | **Live agent steps** | Each tool call streams to the UI over server-sent events ("Checking payment for #1043 ✓"), followed by the answer with its token count, latency and cost. |
 | **Deterministic money math** | Reconciliation runs in C#, not in the model. Claude only explains the results, so it can never get an addition wrong. |
 | **Evals** | 15 real questions graded on which tools were called and which facts appear in the answer. They run against the live API locally and in CI. |
+| **Real database** | PostgreSQL with EF Core migrations, exact `numeric` money columns, and integration tests on a real Postgres (Testcontainers locally, a service container in CI). |
 | **Production basics** | Per-IP rate limiting, SDK retries, refusal and `max_tokens` handling, prompt caching, input validation, cost logging, Docker, and CI. |
 
 ## How it works
@@ -33,7 +36,8 @@ React ──POST /api/chat/stream──▶ AssistantService (agent loop) ──�
   ▲   ◀── SSE: step, step, answer ──      │  ▲                          │
   │                                       │  └──── tool results ◀───────┘ "call reconcile_orders(yesterday)"
   │                                       ▼
-  │                               OrderTools ──▶ IOrderStore (orders, payments, deliveries, payouts)
+  │                               OrderTools ──▶ IOrderStore ──▶ PostgresOrderStore ──▶ PostgreSQL
+  │                                          │            (or InMemoryOrderStore when no database is configured)
   │                                          └─▶ Reconciler (deterministic rules)
   └── GET /api/orders, /api/reconciliation (same data as plain REST)
 ```
@@ -69,31 +73,64 @@ Legitimate cases are not flagged: partial refunds with a recorded reason, failed
 
 REST: `GET /api/reconciliation?date=YYYY-MM-DD` (or no date for all orders), `GET /api/orders/{id}/payout`.
 
+## Database
+
+The app reads its data through `IOrderStore`, which has two implementations:
+
+- **`PostgresOrderStore`** is used when the connection string `ConnectionStrings:Orders` is set. It uses EF Core with the Npgsql provider.
+- **`InMemoryOrderStore`** is used when no connection string is set. The unit tests and evals use it, so they need no database.
+
+Both stores behave the same way: `#1042` and `order 1042` both find order 1042, the search filters match the same orders, and results come back in time order. The integration tests check this by running the same lookups and searches against both stores and comparing the results.
+
+**Schema.** Seven tables: `orders`, `order_items`, `payments`, `refunds`, `deliveries`, `delivery_events` and `payouts`. Money columns are `numeric` (exact decimals, never float), and a check constraint allows at most 2 decimal places. Times are `timestamptz`. The app applies the EF Core migrations in `Data/Postgres/Migrations` on startup. To see the SQL:
+
+```bash
+dotnet tool restore
+dotnet ef migrations script --project src/OrderAssistant.Api
+```
+
+**Sample data seeding.** In Development, the app loads the sample data into an empty database on startup. The `Database:Seed` setting controls this: `IfEmpty` (the default in `appsettings.Development.json`), `Reset` or `Off`. Outside Development it never seeds. The sample times are relative to the moment of seeding, so after midnight in Dubai, "yesterday" moves on. To re-seed with fresh dates:
+
+```bash
+dotnet run --project src/OrderAssistant.Api -- --Database:Seed=Reset   # local run
+SEED=Reset docker compose up -d app                                    # Docker Compose
+docker compose down -v                                                 # or delete the data volume entirely
+```
+
+**Versions.** PostgreSQL 18.7 (`postgres:18.7-alpine`), Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4 (the release line for .NET 10; 11.x needs .NET 11), and Testcontainers.PostgreSql 4.17.0.
+
 ## Sample data
 
 Thirteen made-up orders for two invented restaurants (Saffron Grill and Bao Street) across the website, the app, Talabat and Deliveroo. Today's orders always sit just before the current time, so the demo looks live whenever it's opened. Yesterday has three planted mismatches (1034, 1035, 1036) for reconciliation.
 
 ## Run it locally
 
-You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js 20+, and an Anthropic API key from [console.anthropic.com](https://console.anthropic.com).
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js 20+, Docker (for PostgreSQL), and an Anthropic API key from [console.anthropic.com](https://console.anthropic.com).
 
 ```bash
 # 1. Store your API key (kept outside the repo by user-secrets)
 dotnet user-secrets set "Claude:ApiKey" "sk-ant-..." --project src/OrderAssistant.Api
 
-# 2. Start the API on http://localhost:5045
+# 2. Start PostgreSQL and point the app at it (local-only password from docker-compose.yml)
+docker compose up -d postgres
+dotnet user-secrets set "ConnectionStrings:Orders" "Host=localhost;Port=5432;Database=orders;Username=orders;Password=orders_local_only" --project src/OrderAssistant.Api
+
+# 3. Start the API on http://localhost:5045 (creates the tables and loads the sample data)
 dotnet run --project src/OrderAssistant.Api
 
-# 3. In a second terminal, start the React app on http://localhost:5173
+# 4. In a second terminal, start the React app on http://localhost:5173
 cd web && npm install && npm run dev
 ```
+
+Skip step 2 to run on the in-memory sample data without a database.
 
 To serve everything from one site, run `npm run build` in `web/`. It builds into the API's `wwwroot`, and the API then serves the app at http://localhost:5045.
 
 ### Tests and evals
 
 ```bash
-dotnet test                                   # 55 unit + HTTP tests, no API key needed
+dotnet test                                   # 55 unit + HTTP tests and 31 PostgreSQL integration tests (needs Docker)
+dotnet test --filter "Category!=Integration"  # only the 55 fast tests, no Docker needed
 dotnet run --project evals/OrderAssistant.Evals          # 15 live eval cases against Claude
 dotnet run --project evals/OrderAssistant.Evals -- recon # only the reconciliation cases
 EVAL_MODEL=claude-sonnet-5-5 dotnet run --project evals/OrderAssistant.Evals  # compare models
@@ -101,7 +138,19 @@ EVAL_MODEL=claude-sonnet-5-5 dotnet run --project evals/OrderAssistant.Evals  # 
 
 The eval runner prints pass/fail, tools called, latency and cost for each case, and writes `eval-report.json`. Latest run: **15/15 passed** on Claude Haiku 5.5, mean latency 2.3 s, total cost $0.003. In CI it runs on every push to `main` once `ANTHROPIC_API_KEY` is added as a repository secret.
 
-### Docker
+The integration tests start a throwaway PostgreSQL container with Testcontainers. In CI they use a `postgres` service container instead, through the `ORDERS_TEST_CONNECTION` environment variable.
+
+### Docker Compose
+
+Runs PostgreSQL and the app together, at http://localhost:8080:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... docker compose up --build
+```
+
+The database is kept in the `pgdata` volume between runs. `docker compose down -v` deletes it.
+
+To run only the app image (on the in-memory data):
 
 ```bash
 docker build -t order-assistant .
@@ -116,16 +165,17 @@ src/OrderAssistant.Api
   Tools/           OrderTools: tool definitions (JSON Schema), execution, step labels
   Reconciliation/  Reconciler: deterministic order/payment/payout matching
   Data/            IOrderStore, in-memory store, sample data
+  Data/Postgres/   EF Core DbContext, PostgresOrderStore, migrations, seeder
   Domain/          Order, Payment, Delivery, AggregatorPayout, ReconciliationIssue
   Endpoints/       REST, chat and SSE endpoints, validation
-tests/OrderAssistant.Tests   xUnit: tools, reconciler, agent loop, SDK mapping, HTTP endpoints
+tests/OrderAssistant.Tests   xUnit: tools, reconciler, agent loop, SDK mapping, HTTP endpoints, PostgreSQL store
 evals/OrderAssistant.Evals   Live eval runner + cases.json
 web/                         React + TypeScript (Vite) chat UI
+docker-compose.yml           PostgreSQL + app for local runs
 ```
 
 ## Roadmap
 
 - **v2: reconciliation.** Started: rules engine, tool, REST endpoint and UI summary card. Next: import real gateway settlement files and aggregator payout CSVs, match on amounts and dates (not only order IDs), and add a reconciliation dashboard with a "mark resolved" workflow.
-- Swap the in-memory store for PostgreSQL or SQL Server with EF Core.
 - Authentication and multi-tenant restaurants before a public launch.
 - Deploy: the container to Azure Container Apps or Fly.io, with the key in a secret store.

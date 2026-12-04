@@ -14,6 +14,8 @@ public class EndpointTests
     private static WebApplicationFactory<Program> App(IChatModel model, int chatPerMinute = 100) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
+            // Not "Development": that would load your user-secrets (API key, database) into the tests.
+            b.UseEnvironment("Testing");
             b.UseSetting("RateLimit:ChatPerMinute", chatPerMinute.ToString());
             b.ConfigureServices(s =>
             {

@@ -17,7 +17,7 @@ public interface IOrderStore
     AggregatorPayout? GetPayout(string orderId);
 }
 
-/// <summary>In-memory store seeded with <see cref="SampleData"/>. Swap for a database later.</summary>
+/// <summary>In-memory store seeded with <see cref="SampleData"/>. Used when no database is configured.</summary>
 public sealed class InMemoryOrderStore : IOrderStore
 {
     private readonly Dictionary<string, Order> _orders;
@@ -55,6 +55,6 @@ public sealed class InMemoryOrderStore : IOrderStore
     public AggregatorPayout? GetPayout(string orderId) => _payouts.GetValueOrDefault(Normalize(orderId));
 
     // Accepts "1042", "#1042" or "order 1042".
-    private static string Normalize(string orderId) =>
+    internal static string Normalize(string orderId) =>
         new string(orderId.Where(char.IsDigit).ToArray());
 }

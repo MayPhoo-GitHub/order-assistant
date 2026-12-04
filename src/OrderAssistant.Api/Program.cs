@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using OrderAssistant.Api.Ai;
 using OrderAssistant.Api.Data;
+using OrderAssistant.Api.Data.Postgres;
 using OrderAssistant.Api.Endpoints;
 using OrderAssistant.Api.Reconciliation;
 using OrderAssistant.Api.Tools;
@@ -11,7 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IOrderStore, InMemoryOrderStore>();
+builder.Services.AddOrderStore(builder.Configuration);
 builder.Services.AddSingleton<Reconciler>();
 builder.Services.AddSingleton<OrderTools>();
 builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection("Claude"));
@@ -35,6 +36,8 @@ builder.Services.AddCors(o => o.AddPolicy(DevCors, p =>
     p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+
+await app.PrepareDatabaseAsync();
 
 if (app.Environment.IsDevelopment()) app.UseCors(DevCors);
 else app.UseExceptionHandler();
