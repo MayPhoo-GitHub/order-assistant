@@ -2,6 +2,8 @@
 
 An AI agent for restaurant operations and finance teams. Ask about orders, payments, deliveries and aggregator payouts in plain English. It answers from the real order API, shows every check it made while it works, and finds orders where the money doesn't add up.
 
+**Live demo: [order-assistant-b5ij.onrender.com](https://order-assistant-b5ij.onrender.com)** (made-up sample data; on the free plan the first visit can take about a minute to wake up)
+
 ![Order Assistant answering a reconciliation question](docs/screenshot.jpg)
 
 > **"Which orders from yesterday don't match their payments?"**
