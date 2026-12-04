@@ -1,0 +1,13 @@
+bin/
+obj/
+node_modules/
+web/dist/
+src/OrderAssistant.Api/wwwroot/
+*.user
+.vs/
+.vscode/
+.idea/
+.DS_Store
+appsettings.*.local.json
+*.tsbuildinfo
+eval-report.json

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "order-assistant",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/OrderAssistant.Api"],
+      "port": 5045
+    }
+  ]
+}

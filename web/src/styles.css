@@ -1,0 +1,222 @@
+/* Stainless-steel pass counter + printed kitchen tickets.
+   One family (Recursive): sans for the interface, its mono axis for anything "printed". */
+:root {
+  --steel: #e4e8eb;
+  --steel-deep: #cfd5da;
+  --ink: #1c2430;
+  --ink-soft: #55606d;
+  --paper: #ffffff;
+  --saffron: #b97a06;
+  --go: #2e7d4f;
+  --road: #2457a6;
+  --stop: #b3261e;
+  --wait: #7a5c00;
+  --radius-control: 10px;
+  font-family: "Recursive", system-ui, sans-serif;
+  font-variation-settings: "CASL" 0, "MONO" 0;
+  color: var(--ink);
+  background: var(--steel);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--steel); }
+button, textarea { font: inherit; color: inherit; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+
+.shell { max-width: 1120px; margin: 0 auto; padding: 32px 20px 24px; }
+
+.masthead { max-width: 60ch; margin-bottom: 28px; }
+.masthead h1 {
+  margin: 0;
+  font-size: clamp(2.2rem, 5vw, 3.4rem);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variation-settings: "CASL" 0.7, "MONO" 0;
+}
+.masthead p { margin: 12px 0 0; color: var(--ink-soft); font-size: 1.05rem; }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+  align-items: start;
+}
+
+/* Conversation */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 62vh;
+  background: var(--steel-deep);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 0 rgba(28, 36, 48, 0.08);
+}
+.thread { flex: 1; display: flex; flex-direction: column; gap: 16px; padding-bottom: 12px; }
+
+.empty p { margin: 0 0 12px; color: var(--ink-soft); }
+.examples { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.examples button {
+  border: 1px solid rgba(28, 36, 48, 0.25);
+  background: var(--steel);
+  border-radius: 999px;
+  padding: 8px 14px;
+  cursor: pointer;
+  text-align: left;
+}
+.examples button:hover { background: var(--paper); }
+
+.question {
+  align-self: flex-end;
+  max-width: 75%;
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 14px 14px 4px 14px;
+}
+
+/* The printed answer slip: torn edge at the bottom, monospaced print. */
+.ticket {
+  --tear: 8px;
+  align-self: flex-start;
+  max-width: min(560px, 92%);
+  background: var(--paper);
+  padding: 16px 18px calc(14px + var(--tear));
+  font-variation-settings: "CASL" 0, "MONO" 1;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  filter: drop-shadow(0 1px 1px rgba(28, 36, 48, 0.18));
+  -webkit-mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tear)) 100%;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tear)) 100%;
+  animation: print 260ms ease-out;
+}
+.ticket-body { margin: 0; white-space: pre-wrap; }
+.ticket-source {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(28, 36, 48, 0.3);
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+.ticket-source { list-style: none; display: grid; gap: 2px; padding-left: 0; }
+.check::before { content: "✓ "; color: var(--go); }
+.check-running::before { content: "◌ "; color: var(--saffron); display: inline-block; animation: spin 1s linear infinite; }
+.check-error::before { content: "✗ "; color: var(--stop); }
+.ticket-meta { margin: 8px 0 0; font-size: 0.72rem; color: var(--ink-soft); opacity: 0.8; }
+.ticket-error .ticket-body { color: var(--stop); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ticket-pending .ticket-body { color: var(--ink-soft); }
+
+@keyframes print {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+.composer {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  padding-top: 14px;
+  border-top: 1px solid rgba(28, 36, 48, 0.15);
+}
+.composer textarea {
+  flex: 1;
+  resize: none;
+  min-height: 46px;
+  max-height: 140px;
+  padding: 11px 14px;
+  border: 1px solid rgba(28, 36, 48, 0.3);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  field-sizing: content;
+}
+.composer button {
+  height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--saffron);
+  color: var(--paper);
+  font-weight: 700;
+  cursor: pointer;
+}
+.composer button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Reconciliation summary card. */
+.recon {
+  background: var(--paper);
+  border-radius: 8px;
+  padding: 14px 14px 12px;
+  margin-bottom: 22px;
+  border-top: 4px solid var(--saffron);
+}
+.recon h2 { margin-top: 0; }
+.recon-summary { margin: 0 0 10px; font-weight: 600; }
+.recon-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+.recon-totals dt { font-size: 0.75rem; color: var(--ink-soft); }
+.recon-totals dd { margin: 0; font-weight: 700; font-variation-settings: "CASL" 0, "MONO" 1; }
+.recon-ask {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--saffron);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--saffron);
+  font-weight: 700;
+  cursor: pointer;
+}
+.recon-ask:hover:not(:disabled) { background: var(--saffron); color: var(--paper); }
+.recon-ask:disabled { opacity: 0.45; cursor: progress; }
+
+/* Today's orders: a ticket rail, newest first. */
+.chat, .board { min-width: 0; }
+.board h2 { margin: 4px 0 12px; font-size: 1.1rem; font-weight: 700; }
+.rail { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rail button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--paper);
+  border: 0;
+  border-left: 4px solid var(--steel-deep);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.rail button:hover:not(:disabled) { border-left-color: var(--saffron); }
+.rail button:disabled { cursor: progress; }
+.rail-id { font-weight: 700; font-variation-settings: "CASL" 0, "MONO" 1; }
+.rail-where { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-meta { grid-column: 1 / -1; font-size: 0.8rem; color: var(--ink-soft); }
+.status { grid-column: 1 / -1; font-size: 0.85rem; font-weight: 600; }
+.status-Delivered { color: var(--go); }
+.status-OutForDelivery { color: var(--road); }
+.status-Cancelled, .status-RejectedByRestaurant { color: var(--stop); }
+.status-Placed, .status-Accepted, .status-Preparing { color: var(--wait); }
+.board-note { font-size: 0.85rem; color: var(--ink-soft); margin: 12px 0 0; }
+
+@media (max-width: 820px) {
+  .layout { grid-template-columns: 1fr; }
+  .board { order: -1; }
+  .rail { grid-auto-flow: column; grid-auto-columns: 220px; overflow-x: auto; padding-bottom: 4px; }
+  .chat { min-height: 55vh; padding: 14px; }
+  .question { max-width: 88%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket, .check-running::before { animation: none; }
+}

@@ -1,0 +1,55 @@
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using OrderAssistant.Api.Ai;
+using OrderAssistant.Api.Data;
+using OrderAssistant.Api.Endpoints;
+using OrderAssistant.Api.Reconciliation;
+using OrderAssistant.Api.Tools;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IOrderStore, InMemoryOrderStore>();
+builder.Services.AddSingleton<Reconciler>();
+builder.Services.AddSingleton<OrderTools>();
+builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection("Claude"));
+builder.Services.AddSingleton<IChatModel, ClaudeChatModel>();
+builder.Services.AddScoped<AssistantService>();
+
+// Every chat request costs money, so limit it per client IP.
+var chatPerMinute = builder.Configuration.GetValue("RateLimit:ChatPerMinute", 10);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy(Endpoints.ChatRateLimit, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = chatPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.OnRejected = (ctx, ct) => new ValueTask(ctx.HttpContext.Response.WriteAsJsonAsync(
+        new { error = "Too many questions in a minute. Please wait a moment and try again." }, ct));
+});
+
+const string DevCors = "dev";
+builder.Services.AddCors(o => o.AddPolicy(DevCors, p =>
+    p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
+
+var app = builder.Build();
+
+if (app.Environment.IsDevelopment()) app.UseCors(DevCors);
+else app.UseExceptionHandler();
+
+app.UseRateLimiter();
+
+// In production the React app is built into wwwroot and served from the same site.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.MapOrderEndpoints();
+app.MapChatEndpoints();
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+app.MapFallbackToFile("index.html");
+
+app.Run();
+
+public partial class Program;

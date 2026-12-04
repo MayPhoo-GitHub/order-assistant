@@ -1,0 +1,23 @@
+# Try the API from VS Code (REST Client) or Rider.
+@api = http://localhost:5045
+
+GET {{api}}/api/orders?status=OutForDelivery
+
+###
+GET {{api}}/api/orders/1042
+
+###
+GET {{api}}/api/orders/1038/payment
+
+###
+GET {{api}}/api/orders/1042/delivery
+
+###
+POST {{api}}/api/chat
+Content-Type: application/json
+
+{
+  "messages": [
+    { "role": "user", "text": "Why was order 1038 cancelled, and was the customer refunded?" }
+  ]
+}

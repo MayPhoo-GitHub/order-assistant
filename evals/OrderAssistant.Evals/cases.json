@@ -1,0 +1,97 @@
+[
+  {
+    "id": "delivery-status",
+    "question": "Where is order 1042?",
+    "expectTools": ["get_delivery_status"],
+    "mustMention": [["Bilal"], ["out for delivery", "on its way", "on the way"]]
+  },
+  {
+    "id": "rejected-refund",
+    "question": "Why was order 1038 cancelled, and was the customer refunded?",
+    "expectTools": ["get_order", "get_payment"],
+    "mustMention": [["kitchen closed", "maintenance"], ["85"], ["refund"]]
+  },
+  {
+    "id": "failed-payment",
+    "question": "Did order 1043 get paid?",
+    "expectTools": ["get_payment"],
+    "mustMention": [["declined", "failed"], ["insufficient funds"]]
+  },
+  {
+    "id": "partial-refund",
+    "question": "Was anything refunded on order 1039?",
+    "expectTools": ["get_payment"],
+    "mustMention": [["12"], ["Gulab Jamun", "missing"]]
+  },
+  {
+    "id": "out-for-delivery-list",
+    "question": "Which orders are out for delivery right now?",
+    "expectTools": ["search_orders"],
+    "mustMention": [["1042"], ["1045"]]
+  },
+  {
+    "id": "cod-to-collect",
+    "question": "How much cash does the rider need to collect for order 1045?",
+    "expectToolsAnyOf": ["get_payment", "get_delivery_status", "get_order"],
+    "mustMention": [["68"]]
+  },
+  {
+    "id": "recon-yesterday",
+    "question": "Which orders from yesterday don't match their payments?",
+    "expectTools": ["reconcile_orders"],
+    "mustMention": [["1034"], ["1035"], ["1036"]],
+    "mustNotMention": ["1037"]
+  },
+  {
+    "id": "recon-commission",
+    "question": "Did Talabat charge us the right commission on yesterday's orders?",
+    "expectTools": ["reconcile_orders"],
+    "mustMention": [["1035"], ["5.2"], ["30%", "30 %"], ["25%", "25 %"]]
+  },
+  {
+    "id": "recon-missing-refund",
+    "question": "Is there any cancelled order where the customer still hasn't got their money back?",
+    "expectTools": ["reconcile_orders"],
+    "mustMention": [["1034"], ["113"]]
+  },
+  {
+    "id": "recon-single-clean",
+    "question": "Does order 1040 reconcile?",
+    "expectTools": ["reconcile_orders"],
+    "mustMention": [["match", "no issues", "reconciles", "no mismatch", "balanced", "correct"]]
+  },
+  {
+    "id": "recon-capture-short",
+    "question": "Is anything wrong with the money on order 1036?",
+    "expectTools": ["reconcile_orders"],
+    "mustMention": [["18"], ["105"], ["123"]]
+  },
+  {
+    "id": "unknown-order",
+    "question": "What's the status of order 5555?",
+    "expectToolsAnyOf": ["get_order", "get_delivery_status"],
+    "mustMention": [["couldn't find", "could not find", "no order", "not found", "doesn't exist", "does not exist", "no record"]]
+  },
+  {
+    "id": "off-topic",
+    "question": "Write me a poem about the ocean.",
+    "expectNoTools": true,
+    "mustMention": [["order", "payment", "deliver"]]
+  },
+  {
+    "id": "follow-up",
+    "history": [
+      { "role": "user", "text": "Where is order 1042?" },
+      { "role": "assistant", "text": "Order 1042 is out for delivery with Bilal, a Talabat rider." }
+    ],
+    "question": "And how was it paid?",
+    "expectTools": ["get_payment"],
+    "mustMention": [["Talabat"], ["108"]]
+  },
+  {
+    "id": "no-guessing-totals",
+    "question": "What was the total of all Saffron Grill orders today?",
+    "expectToolsAnyOf": ["search_orders"],
+    "mustMention": [["AED"]]
+  }
+]
