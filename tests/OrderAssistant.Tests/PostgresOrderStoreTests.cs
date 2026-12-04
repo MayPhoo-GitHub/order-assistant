@@ -116,6 +116,25 @@ public class PostgresOrderStoreTests(PostgresFixture db) : IClassFixture<Postgre
     }
 
     [Fact]
+    public async Task Seed_Daily_ReloadsOnlyOnANewDay()
+    {
+        await using var ctx = db.DbFactory.CreateDbContext();
+        try
+        {
+            Assert.False(await SampleDataSeeder.SeedAsync(ctx, FixedClock.Evening.AddHours(3), SeedMode.Daily)); // 11 pm, same day
+
+            Assert.True(await SampleDataSeeder.SeedAsync(ctx, FixedClock.Evening.AddDays(1), SeedMode.Daily));
+            var yesterday = new PostgresOrderStore(db.DbFactory).SearchOrders(new OrderSearch(Date: Build.Today));
+            Assert.Equal(["1034", "1035", "1036", "1037"], yesterday.Select(o => o.OrderId));
+        }
+        finally
+        {
+            // Put the shared data back for the other tests.
+            await SampleDataSeeder.SeedAsync(ctx, FixedClock.Evening, SeedMode.Reset);
+        }
+    }
+
+    [Fact]
     public async Task Seed_IfEmpty_DoesNotDuplicate()
     {
         await using var ctx = db.DbFactory.CreateDbContext();

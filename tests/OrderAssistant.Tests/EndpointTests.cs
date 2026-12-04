@@ -11,12 +11,13 @@ namespace OrderAssistant.Tests;
 
 public class EndpointTests
 {
-    private static WebApplicationFactory<Program> App(IChatModel model, int chatPerMinute = 100) =>
+    private static WebApplicationFactory<Program> App(IChatModel model, int chatPerMinute = 100, int chatPerDay = 0) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             // Not "Development": that would load your user-secrets (API key, database) into the tests.
             b.UseEnvironment("Testing");
             b.UseSetting("RateLimit:ChatPerMinute", chatPerMinute.ToString());
+            b.UseSetting("RateLimit:ChatPerDay", chatPerDay.ToString());
             b.ConfigureServices(s =>
             {
                 s.RemoveAll<IChatModel>();
@@ -94,6 +95,21 @@ public class EndpointTests
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Chat_DailyCap_AppliesAcrossClientsButNotToOtherEndpoints()
+    {
+        using var app = App(new FakeChatModel(FakeChatModel.Text("one"), FakeChatModel.Text("two")), chatPerDay: 1);
+        var client = app.CreateClient();
+
+        var first = await client.PostAsJsonAsync("/api/chat", Question("1042?"));
+        var second = await client.PostAsJsonAsync("/api/chat/stream", Question("1043?"));
+        var orders = await client.GetAsync("/api/orders");
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, orders.StatusCode);
     }
 
     [Fact]

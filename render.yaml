@@ -1,0 +1,42 @@
+# Render Blueprint for the public demo: the app (from the Dockerfile) plus a PostgreSQL database.
+# In the Render dashboard: New > Blueprint > pick this repository. Render asks for ANTHROPIC_API_KEY once.
+# Free plans: the app sleeps after 15 idle minutes (first visit then takes ~1 minute),
+# and the free database expires after 30 days unless upgraded.
+
+services:
+  - type: web
+    name: order-assistant
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: ConnectionStrings__Orders
+        fromDatabase:
+          name: order-assistant-db
+          property: connectionString
+      # Keep the demo data current: reload the sample orders once a day (Dubai time).
+      - key: Database__Seed
+        value: Daily
+      - key: Database__SeedOutsideDevelopment
+        value: "true"
+      # Behind Render's proxy, read the visitor's IP from X-Forwarded-For so rate limits are per visitor.
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: "true"
+      # Cap API spend: at most 300 questions a day across all visitors (and 10 a minute per visitor).
+      - key: RateLimit__ChatPerDay
+        value: "300"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+databases:
+  - name: order-assistant-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "18"
+    databaseName: orders
+    user: orders
