@@ -15,6 +15,8 @@ COPY --from=web /src/src/OrderAssistant.Api/wwwroot src/OrderAssistant.Api/wwwro
 RUN dotnet publish src/OrderAssistant.Api/OrderAssistant.Api.csproj -c Release -o /app --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# Npgsql (the PostgreSQL driver) probes for Kerberos; without this library it logs an error on every connection.
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=api /app ./
 ENV ASPNETCORE_URLS=http://+:8080
