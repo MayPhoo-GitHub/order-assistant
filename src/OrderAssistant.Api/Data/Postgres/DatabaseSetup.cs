@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace OrderAssistant.Api.Data.Postgres;
 
@@ -11,11 +12,20 @@ public enum SeedMode
     IfEmpty,
     /// <summary>Delete all data and load fresh sample data, so "today" and "yesterday" are current again.</summary>
     Reset,
+    /// <summary>
+    /// For a hosted demo: load the sample data if the database is empty, and reload it once the newest order is
+    /// from an earlier day (Dubai time), so "yesterday's orders" always means the planted mismatches.
+    /// Checked on startup and every hour.
+    /// </summary>
+    Daily,
 }
 
 public sealed class DatabaseOptions
 {
     public SeedMode Seed { get; set; } = SeedMode.Off;
+
+    /// <summary>Seeding only runs in Development unless this is true (set it for a public demo only).</summary>
+    public bool SeedOutsideDevelopment { get; set; }
 }
 
 public static class DatabaseSetup
@@ -33,11 +43,39 @@ public static class DatabaseSetup
             return services;
         }
 
+        connectionString = FromUrl(connectionString);
         services.AddDbContextFactory<OrdersDbContext>(o => o.UseNpgsql(connectionString));
         services.AddSingleton<IOrderStore, PostgresOrderStore>();
         services.Configure<DatabaseOptions>(config.GetSection("Database"));
+        if (config.GetSection("Database").Get<DatabaseOptions>()?.Seed == SeedMode.Daily)
+            services.AddHostedService<DailySeedService>();
         return services;
     }
+
+    /// <summary>
+    /// Hosts such as Render give a URL (postgresql://user:password@host:port/database), but Npgsql wants
+    /// key=value pairs. Converts the URL form; anything else is returned unchanged.
+    /// </summary>
+    public static string FromUrl(string connectionString)
+    {
+        if (!connectionString.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
+            && !connectionString.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+            return connectionString;
+
+        var uri = new Uri(connectionString);
+        var userInfo = uri.UserInfo.Split(':', 2);
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = uri.Host,
+            Port = uri.IsDefaultPort || uri.Port <= 0 ? 5432 : uri.Port,
+            Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')),
+            Username = Uri.UnescapeDataString(userInfo[0]),
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
+        }.ConnectionString;
+    }
+
+    internal static bool SeedingAllowed(IHostEnvironment env, DatabaseOptions options) =>
+        options.Seed != SeedMode.Off && (env.IsDevelopment() || options.SeedOutsideDevelopment);
 
     /// <summary>Applies pending migrations, then seeds sample data if configured (Development only).</summary>
     public static async Task PrepareDatabaseAsync(this WebApplication app)
@@ -50,9 +88,10 @@ public static class DatabaseSetup
         await db.Database.MigrateAsync();
         log.LogInformation("Using PostgreSQL; schema is up to date");
 
-        var mode = app.Configuration.GetSection("Database").Get<DatabaseOptions>()?.Seed ?? SeedMode.Off;
-        if (!app.Environment.IsDevelopment() || mode == SeedMode.Off) return;
+        var options = app.Configuration.GetSection("Database").Get<DatabaseOptions>() ?? new DatabaseOptions();
+        if (!SeedingAllowed(app.Environment, options)) return;
 
+        var mode = options.Seed;
         var seeded = await SampleDataSeeder.SeedAsync(db, app.Services.GetRequiredService<TimeProvider>().GetUtcNow(), mode);
         log.LogInformation(seeded ? "Loaded sample data (seed mode {Mode})" : "Sample data already present, not seeding (seed mode {Mode})", mode);
     }
@@ -64,6 +103,15 @@ public static class SampleDataSeeder
     public static async Task<bool> SeedAsync(OrdersDbContext db, DateTimeOffset now, SeedMode mode, CancellationToken ct = default)
     {
         if (mode == SeedMode.Off) return false;
+
+        if (mode == SeedMode.Daily)
+        {
+            // Only reload when the newest order is from an earlier Dubai day than now.
+            var newest = await db.Orders.MaxAsync(o => (DateTimeOffset?)o.PlacedAt, ct);
+            var today = DateOnly.FromDateTime(now.ToOffset(SampleData.DubaiOffset).DateTime);
+            if (newest is { } n && DateOnly.FromDateTime(n.ToOffset(SampleData.DubaiOffset).DateTime) >= today) return false;
+            mode = SeedMode.Reset;
+        }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (mode == SeedMode.Reset)
@@ -81,5 +129,30 @@ public static class SampleDataSeeder
         await tx.CommitAsync(ct);
         db.ChangeTracker.Clear();
         return true;
+    }
+}
+
+/// <summary>With <see cref="SeedMode.Daily"/>, checks every hour whether the demo data needs reloading for a new day.</summary>
+public sealed class DailySeedService(
+    IDbContextFactory<OrdersDbContext> dbFactory, TimeProvider clock, IHostEnvironment env,
+    Microsoft.Extensions.Options.IOptions<DatabaseOptions> options, ILogger<DailySeedService> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!DatabaseSetup.SeedingAllowed(env, options.Value)) return;
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(1), clock);
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                await using var db = await dbFactory.CreateDbContextAsync(stoppingToken);
+                if (await SampleDataSeeder.SeedAsync(db, clock.GetUtcNow(), SeedMode.Daily, stoppingToken))
+                    log.LogInformation("Reloaded sample data for a new day");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogWarning(ex, "Daily sample data check failed; will retry in an hour");
+            }
+        }
     }
 }

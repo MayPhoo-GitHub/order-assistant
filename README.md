@@ -157,6 +157,20 @@ docker build -t order-assistant .
 docker run -p 8080:8080 -e Claude__ApiKey=sk-ant-... order-assistant
 ```
 
+### Deploy a public demo (Render)
+
+`render.yaml` is a [Render Blueprint](https://render.com/docs/infrastructure-as-code) that creates the app (from the Dockerfile) and a PostgreSQL database:
+
+1. In the Render dashboard choose **New > Blueprint** and pick this repository.
+2. Paste your Anthropic API key when Render asks for `ANTHROPIC_API_KEY`.
+3. Render builds and deploys the app. Every push to `main` deploys again.
+
+The demo setup:
+- **Fresh data:** it reloads the sample data once a day (`Database:Seed=Daily`), so "yesterday" always has the planted mismatches.
+- **Rate limits:** each visitor gets 10 questions a minute, read from the `X-Forwarded-For` header Render adds.
+- **Spending cap:** at most 300 questions a day across all visitors (`RateLimit:ChatPerDay`). Also set a monthly spend limit in the Anthropic console.
+- **Free-plan limits:** the app sleeps after 15 idle minutes, and the first visit after that takes about a minute. The free database expires after 30 days unless you upgrade it.
+
 ## Project layout
 
 ```
@@ -172,10 +186,11 @@ tests/OrderAssistant.Tests   xUnit: tools, reconciler, agent loop, SDK mapping, 
 evals/OrderAssistant.Evals   Live eval runner + cases.json
 web/                         React + TypeScript (Vite) chat UI
 docker-compose.yml           PostgreSQL + app for local runs
+render.yaml                  Render Blueprint for the public demo
 ```
 
 ## Roadmap
 
 - **v2: reconciliation.** Started: rules engine, tool, REST endpoint and UI summary card. Next: import real gateway settlement files and aggregator payout CSVs, match on amounts and dates (not only order IDs), and add a reconciliation dashboard with a "mark resolved" workflow.
 - Authentication and multi-tenant restaurants before a public launch.
-- Deploy: the container to Azure Container Apps or Fly.io, with the key in a secret store.
+- Deploy: a public demo on Render (`render.yaml`). Later, Azure Container Apps with the key in Key Vault.
